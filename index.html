@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Sizga maktub</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1a0712}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Sevaman so‘zlaridan yurak"></canvas>
+<script>
+const W=["Seni sevaman","I love you","Я тебя люблю","Je t’aime","Te amo","Ti amo","Ich liebe dich","Seni seviyorum","أحبك","我爱你","愛してる","사랑해","Σ’ αγαπώ","Eu te amo","Kocham cię","मैं तुमसे प्यार करता हूँ","Men seni süyemin","Ман туро дӯст медорам","Мен сени сүйөм","Jag älskar dig","Ik hou van je","Anh yêu em","Aku cinta kamu","ฉันรักเธอ","אני אוהב אותך","Volim te","Miluji tě","Szeretlek","Te iubesc","Aloha wau iā ‘oe","Nakupenda","Mən səni sevirəm"];
+const N=130,c=document.getElementById('c'),x=c.getContext('2d');
+let w,h,s,d;
+function size(){d=devicePixelRatio||1;w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d;s=Math.min(w,h*.75)/38}
+size();addEventListener('resize',size);
+
+const heart=[],rose=[];
+const hp=t=>[16*Math.sin(t)**3,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))-2.5];
+// egri chiziq bo'ylab teng masofada nuqtalar
+const path=[],len=[0];
+for(let i=0;i<=1000;i++){path.push(hp(i/1000*Math.PI*2));if(i)len.push(len[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]))}
+[[60,1,0],[42,.72,2.5],[28,.45,4]].forEach(([n,k,z],r)=>{
+  for(let i=0,j=0;i<n;i++){
+    while(len[j]<(i+r*.5)/n*len[1000])j++;
+    for(const side of (r?[i%2?1:-1]:[0]))
+      heart.push({x:path[j][0]*k,y:path[j][1]*k,z:z*side,col:['#ff2d55','#ff5c8a','#ff93b0'][r]});
+  }
+});
+// 7 ta atirgul + poya
+const heads=[[0,-11],[-7,-8],[7,-8],[-4,-3],[4,-3],[-10,-2],[10,-2]];
+for(let i=0;i<N;i++){
+  if(i<98){
+    const g=i%7,j=Math.floor(i/7),a=j*2.4,r=.9+j*.22;
+    rose.push({x:heads[g][0]+Math.cos(a)*r,y:heads[g][1]+Math.sin(a)*r*.7,z:Math.sin(a)*r,col:j<5?'#b5093a':'#ff4d6d'});
+  }else{
+    const j=i-98,g=j%7,f=(Math.floor(j/7)+1)/5;
+    rose.push({x:heads[g][0]*(1-f),y:heads[g][1]*(1-f)+13*f,z:0,col:'#4fbf6b'});
+  }
+}
+const P=heart.map((p,i)=>({...p,word:W[i%W.length],zoom:0,sx:0,sy:0,sw:0,sh:0}));
+
+let angle=0,pick=null,start=performance.now(),boost=0;
+let ry=0,rx0=0,drag=null;
+c.addEventListener('pointerdown',e=>{
+  c.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,moved:0};
+});
+c.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.abs(dx)+Math.abs(dy);
+  if(drag.moved>10){pick=null;ry+=dx*.01;rx0+=dy*.01}
+});
+c.addEventListener('pointerup',e=>{
+  if(drag&&drag.moved<=10){
+    let hit=null;
+    for(const p of [...P].sort((a,b)=>b.depth-a.depth))
+      if(Math.abs(e.clientX-p.sx)<p.sw/2+6&&Math.abs(e.clientY-p.sy)<p.sh/2+6){hit=p;break}
+    pick=hit===pick?null:hit;
+  }
+  drag=null;
+});
+c.addEventListener('pointercancel',()=>drag=null);
+
+function frame(now){
+  const bouquet=Math.floor((now-start)/20000)%2===1;
+  const T=bouquet?rose:heart;
+  if(!pick&&!drag)angle+=.006;
+  x.setTransform(d,0,0,d,0,0);
+  x.fillStyle='#1a0712';x.fillRect(0,0,w,h);
+  const a=Math.sin(angle)*.45+ry,cos=Math.cos(a),sin=Math.sin(a);
+  P.forEach((p,i)=>{
+    const t=T[i];
+    p.x+=(t.x-p.x)*.04;p.y+=(t.y-p.y)*.04;p.z+=(t.z-p.z)*.04;p.col=t.col;
+    p.zoom+=((p===pick?1:0)-p.zoom)*.12;
+    const rx=p.x*cos-p.z*sin,z1=p.x*sin+p.z*cos,cx=Math.cos(rx0),sx=Math.sin(rx0),yy=p.y*cx-z1*sx,rz=p.y*sx+z1*cx,f=45/(45-rz);
+    p.depth=rz+p.zoom*100;
+    p.sx=(w/2+rx*s*f)*(1-p.zoom)+w/2*p.zoom;
+    p.sy=(h/2+yy*s*f)*(1-p.zoom)+h/2*p.zoom;
+    p.f=f;
+  });
+  x.textAlign='center';x.textBaseline='middle';
+  for(const p of [...P].sort((a,b)=>a.depth-b.depth)){
+    let px=Math.max(7,s*.85*p.f);
+    x.font=`600 ${px}px Georgia,serif`;
+    const big=Math.min(w*.85/x.measureText(p.word).width*px,52);
+    px+=(big-px)*p.zoom;
+    x.font=`600 ${px}px Georgia,serif`;
+    p.sw=x.measureText(p.word).width;p.sh=px;
+    x.globalAlpha=Math.min(1,Math.max(.35,p.f-.3))*(pick&&p!==pick?.25:1);
+    x.fillStyle=p.col;
+    x.shadowColor=p.col;x.shadowBlur=p===pick?25:0;
+    x.fillText(p.word,p.sx,p.sy);
+  }
+  x.globalAlpha=1;x.shadowBlur=0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if(window.Telegram)Telegram.WebApp.expand();
+</script>
+</body>
+</html>
